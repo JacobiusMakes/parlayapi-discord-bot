@@ -26,7 +26,7 @@ import urllib.parse
 import urllib.request
 from typing import Optional
 
-__version__ = "1.0.0"
+__version__ = "2.1.0"
 
 BASE_URL = os.environ.get("PARLAY_API_BASE", "https://parlay-api.com")
 SITE_URL = "https://parlay-api.com"
@@ -398,6 +398,34 @@ def _outcome(market, name):
     return None
 
 
+def _moneyline_quotes(market, away, home):
+    """Map identifiable outcomes to comparable American prices for one book."""
+    quotes = {}
+    for outcome in market.get("outcomes", []):
+        if not isinstance(outcome, dict):
+            continue
+        name = outcome.get("name")
+        if not isinstance(name, str) or not name.strip():
+            continue
+        if name == away:
+            side = "Away"
+        elif name == home:
+            side = "Home"
+        elif name.strip().casefold() in ("draw", "tie"):
+            side = "Draw"
+        else:
+            continue
+        if side in quotes:
+            quotes[side] = None
+            continue
+        try:
+            price = float(outcome.get("price"))
+        except (ValueError, TypeError, OverflowError):
+            price = None
+        quotes[side] = price if price is not None and math.isfinite(price) and abs(price) >= 100 else None
+    return quotes
+
+
 def build_odds_embed(event, demo_notice: Optional[str] = None,
                      max_books: int = MAX_BOOKS_SHOWN) -> dict:
     """Moneyline snapshot across top books for one event."""
@@ -406,32 +434,28 @@ def build_odds_embed(event, demo_notice: Optional[str] = None,
     books = event.get("bookmakers", [])[:max_books]
 
     rows = []
-    best_away = None
-    best_home = None
-    for bm in books:
-        m = _market(bm, "h2h")
-        if not m:
-            continue
-        ao = _outcome(m, away)
-        ho = _outcome(m, home)
-        ap = ao.get("price") if ao else None
-        hp = ho.get("price") if ho else None
-        rows.append((bm.get("title") or bm.get("key") or "?", ap, hp))
-        if isinstance(ap, (int, float)):
-            best_away = ap if best_away is None else max(best_away, ap)
-        if isinstance(hp, (int, float)):
-            best_home = hp if best_home is None else max(best_home, hp)
+    for book in books:
+        market = _market(book, "h2h")
+        if market:
+            name = book.get("title") or book.get("key") or "?"
+            rows.append((name, _moneyline_quotes(market, away, home)))
 
-    name_w = max([len(r[0]) for r in rows] + [4])
-    lines = ["%-*s  %6s  %6s" % (name_w, "Book", "Away", "Home")]
-    for name, ap, hp in rows:
-        lines.append("%-*s  %6s  %6s" % (name_w, name,
-                                         fmt_american(ap) if ap is not None else "-",
-                                         fmt_american(hp) if hp is not None else "-"))
+    sides = ["Away", "Home"]
+    if str(event.get("sport_key", "")).startswith("soccer_") or any("Draw" in quotes for _, quotes in rows):
+        sides.append("Draw")
+    name_width = max([len(name) for name, _ in rows] + [4])
+    lines = ["  ".join(["Book".ljust(name_width)] + [side.rjust(6) for side in sides])]
     if rows:
-        lines.append("%-*s  %6s  %6s" % (name_w, "Best",
-                                         fmt_american(best_away) if best_away is not None else "-",
-                                         fmt_american(best_home) if best_home is not None else "-"))
+        best = {}
+        for side in sides:
+            prices = [quotes[side] for _, quotes in rows if quotes.get(side) is not None]
+            best[side] = max(prices, default=None)
+        for name, quotes in rows + [("Best", best)]:
+            cells = [name.ljust(name_width)]
+            for side in sides:
+                price = quotes.get(side)
+                cells.append((fmt_american(price) if price is not None else "-").rjust(6))
+            lines.append("  ".join(cells))
     table = "```\n" + "\n".join(lines) + "\n```" if rows else "No moneyline quotes right now."
 
     desc = "Moneyline, %s\n%s" % (fmt_commence(event.get("commence_time")), table)

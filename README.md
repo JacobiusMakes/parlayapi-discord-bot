@@ -2,6 +2,8 @@
 
 A self-hostable personal Discord assistant for one configured owner: moneyline, spread and total snapshots, line moves, and a parlay price checker. Powered by [ParlayAPI](https://parlay-api.com), using your own API key or the limited keyless demo.
 
+[Read a three-way soccer moneyline](docs/football-preview.md) or run the fictional match offline before setting up Discord. Compare the home, away and draw prices and see how the table handles a missing quote.
+
 Every slash command checks your Discord user ID before reading cached data or calling a provider. Replies are ephemeral, visible only to the person who invoked the command. Other users receive a private refusal, including server administrators. A missing or malformed owner ID prevents startup.
 
 This version supports personal use only and does not offer a shared community feed. Installing MIT software grants no data distribution rights; applicable [Terms](https://parlay-api.com/terms) and any written agreement govern data use. These tool defaults do not amend existing customer agreements. Private replies limit channel exposure; they do not prevent screenshots, copying or forwarding by the owner.
@@ -12,7 +14,7 @@ No picks, no predictions, no "locks". The bot reports market prices and does mat
 
 | Command | What it does | API cost |
 |---|---|---|
-| `/odds <team or matchup>` | Moneyline snapshot across top books, best price flagged | 1 credit per uncached call |
+| `/odds <team or matchup>` | Moneyline table with the best displayed price per outcome, including a supplied draw | 1 credit per uncached call |
 | `/line <team>` | Spread and total across top books | 2 credits per uncached call |
 | `/moves` | Biggest moneyline moves in the last hour, sharp-anchor view | free (public endpoint) |
 | `/parlaycheck <prices>` | Combined price of comma-separated American odds | free (pure math) |
@@ -25,11 +27,11 @@ Data and calculator replies are private embeds with a "via ParlayAPI" footer and
 
 ## Quick start
 
-### 1. Get a free ParlayAPI key
+### 1. Choose demo or account access
 
-Sign up at [parlay-api.com/signup](https://parlay-api.com/signup?utm_source=github&utm_medium=example&utm_campaign=discord_personal). Current credits, rates and paid tiers are on the [pricing page](https://parlay-api.com/pricing). Your usage depends on requested markets and refresh frequency; the cache does not guarantee a monthly allowance will cover your workload.
+The limited demo runs without a ParlayAPI key. For account requests, sign up at [parlay-api.com/signup](https://parlay-api.com/signup?utm_source=github&utm_medium=example&utm_campaign=discord_personal). Current credits, rates and paid tiers are on the [pricing page](https://parlay-api.com/pricing). Your usage depends on requested markets and refresh frequency; the cache does not guarantee a monthly allowance will cover your workload.
 
-The bot also runs without a key in the limited demo mode below. A key enables account requests for supported sports and markets. Actual event, book and market availability varies; a key does not guarantee complete coverage.
+A key enables account requests for supported sports and markets. Actual event, book and market availability varies; a key does not guarantee complete coverage.
 
 ### 2. Create the Discord bot
 

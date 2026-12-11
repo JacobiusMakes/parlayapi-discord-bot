@@ -4,6 +4,8 @@ A self-hostable personal Discord assistant for one configured owner: moneyline, 
 
 [Read a three-way soccer moneyline](docs/football-preview.md) or run the fictional match offline before setting up Discord. Compare the home, away and draw prices and see how the table handles a missing quote.
 
+The Owls beat the Comets 113–112. One book offered Under 225.5 and another offered Under 224.5. [Read both totals and change the final score offline](docs/basketball-totals.md).
+
 Every slash command checks your Discord user ID before reading cached data or calling a provider. Replies are ephemeral, visible only to the person who invoked the command. Other users receive a private refusal, including server administrators. A missing or malformed owner ID prevents startup.
 
 This version supports personal use only and does not offer a shared community feed. Installing MIT software grants no data distribution rights; applicable [Terms](https://parlay-api.com/terms) and any written agreement govern data use. These tool defaults do not amend existing customer agreements. Private replies limit channel exposure; they do not prevent screenshots, copying or forwarding by the owner.

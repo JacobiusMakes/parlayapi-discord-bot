@@ -26,7 +26,7 @@ import urllib.parse
 import urllib.request
 from typing import Optional
 
-__version__ = "2.1.0"
+__version__ = "2.2.0"
 
 BASE_URL = os.environ.get("PARLAY_API_BASE", "https://parlay-api.com")
 SITE_URL = "https://parlay-api.com"
@@ -201,13 +201,37 @@ def fmt_point(point) -> str:
 
 def fmt_total_point(point) -> str:
     """Total line without a sign: 224.5, 47."""
-    try:
-        f = float(point)
-    except (TypeError, ValueError):
+    value = _finite_total_value(point)
+    if value is None:
         return "?"
-    if f == int(f):
-        return "%d" % int(f)
-    return "%.1f" % f
+    return str(int(value)) if value.is_integer() else str(value)
+
+
+def _finite_total_value(value):
+    if isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _total_side(outcomes, name):
+    matches = [row for row in outcomes if isinstance(row, dict) and row.get("name") == name]
+    if not matches:
+        return "-"
+    if len(matches) > 1:
+        return "multiple"
+    outcome = matches[0]
+    point = fmt_total_point(outcome.get("point"))
+    if point == "?":
+        return "-"
+    price = _finite_total_value(outcome.get("price"))
+    if price is None or abs(price) < 100:
+        return point + " ?"
+    number = str(int(price)) if price.is_integer() else str(price)
+    return point + " " + ("+" if price > 0 else "") + number
 
 
 def fmt_commence(iso_ts) -> str:
@@ -480,7 +504,6 @@ def build_line_embed(event, demo_notice: Optional[str] = None,
     for bm in books:
         name = bm.get("title") or bm.get("key") or "?"
         spread_txt = "-"
-        total_txt = "-"
         sm = _market(bm, "spreads")
         if sm:
             ho = _outcome(sm, home)
@@ -488,21 +511,14 @@ def build_line_embed(event, demo_notice: Optional[str] = None,
                 spread_txt = "%s %s" % (fmt_point(ho.get("point")),
                                         fmt_american(ho.get("price")))
         tm = _market(bm, "totals")
-        if tm:
-            over = _outcome(tm, "Over")
-            under = _outcome(tm, "Under")
-            if over and over.get("point") is not None:
-                o_price = fmt_american(over.get("price"))
-                u_price = fmt_american(under.get("price")) if under else "-"
-                total_txt = "%s %s/%s" % (fmt_total_point(over.get("point")),
-                                          o_price, u_price)
         if sm or tm:
-            rows.append((name, spread_txt, total_txt))
+            outcomes = (tm or {}).get("outcomes") or []
+            rows.append((name, spread_txt, _total_side(outcomes, "Over"), _total_side(outcomes, "Under")))
 
-    name_w = max([len(r[0]) for r in rows] + [4])
-    lines = ["%-*s  %-11s  %s" % (name_w, "Book", "Home spread", "Total O/U")]
-    for name, s, t in rows:
-        lines.append("%-*s  %-11s  %s" % (name_w, name, s, t))
+    headers = ("Book", "Home spread", "Over", "Under")
+    widths = [max(len(row[i]) for row in [headers] + rows) for i in range(3)]
+    lines = ["  ".join([row[i].ljust(widths[i]) for i in range(3)] + [row[3]])
+             for row in [headers] + rows]
     table = ("```\n" + "\n".join(lines) + "\n```") if rows else \
         "No spread or total quotes right now."
 

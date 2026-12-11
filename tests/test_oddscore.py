@@ -241,7 +241,7 @@ class TestEmbedBuilders(unittest.TestCase):
         p = oc.build_line_embed(SAMPLE_EVENT)
         self.assertIn("DraftKings", p["description"])
         self.assertIn("+2.5 -110", p["description"])        # home spread
-        self.assertIn("224.5 -108/-112", p["description"])  # total O/U
+        self.assertRegex(p["description"], r"224\.5 -108\s+224\.5 -112")
         # FanDuel has no spreads/totals market, so it is not listed.
         self.assertNotIn("FanDuel", p["description"])
 

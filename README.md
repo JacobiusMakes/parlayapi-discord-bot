@@ -1,5 +1,13 @@
 # parlayapi-discord-bot
 
+**ParlayAPI account:** Free 1,000 credits a month, no card. Starter is $5 a month for 20,000 credits ([all plans](https://parlay-api.com/pricing)).
+
+**First command**, from a clone, no key needed (fictional match):
+
+```sh
+python3 -m examples.three_way_football
+```
+
 A self-hostable personal Discord assistant for one configured owner: moneyline, spread and total snapshots, line moves, and a parlay price checker. Powered by [ParlayAPI](https://parlay-api.com), using your own API key or the limited keyless demo.
 
 [Read a three-way soccer moneyline](docs/football-preview.md) or run the fictional match offline before setting up Discord. Compare the home, away and draw prices and see how the table handles a missing quote.
@@ -137,4 +145,4 @@ MIT applies to this repository's code, not a license to redistribute API data. D
 
 ---
 
-Part of the [ParlayAPI](https://parlay-api.com) ecosystem: a real-time sports odds API with a free tier of 1,000 credits per month, no card required. Explore all the tools at [github.com/JacobiusMakes](https://github.com/JacobiusMakes).
+Part of the [ParlayAPI](https://parlay-api.com) ecosystem: a sports odds API with a free tier of 1,000 credits per month, no card required. Explore all the tools at [github.com/JacobiusMakes](https://github.com/JacobiusMakes).

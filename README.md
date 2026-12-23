@@ -137,7 +137,7 @@ Owner/privacy tests use mocked Discord interactions and provider functions. They
 
 ## Responsible gambling
 
-This bot provides market data and arithmetic, not betting advice, and nothing in it should be read as encouragement to bet. If gambling stops being fun, help is free and confidential: in the US call or text 1-800-GAMBLER, or visit [ncpgambling.org](https://www.ncpgambling.org/).
+This bot provides market data and arithmetic, not betting advice, and nothing in it should be read as encouragement to bet. If gambling stops being fun, help is free and confidential: in the US call or text 1-800-MY-RESET, or visit [ncpgambling.org](https://www.ncpgambling.org/).
 
 ## License
 

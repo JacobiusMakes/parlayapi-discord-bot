@@ -2,10 +2,18 @@
 
 **ParlayAPI account:** Free 1,000 credits a month, no card. Starter is $5 a month for 20,000 credits ([all plans](https://parlay-api.com/pricing)).
 
-**First command**, from a clone, no key needed (fictional match):
+**First commands**, no key, no install (a fictional match):
 
 ```sh
+git clone https://github.com/JacobiusMakes/parlayapi-discord-bot.git
+cd parlayapi-discord-bot
 python3 -m examples.three_way_football
+```
+
+Real prices for the next NBA games, also without a key:
+
+```sh
+python3 oddscore.py odds --sport basketball_nba
 ```
 
 A self-hostable personal Discord assistant for one configured owner: moneyline, spread and total snapshots, line moves, and a parlay price checker. Powered by [ParlayAPI](https://parlay-api.com), using your own API key or the limited keyless demo.
@@ -26,10 +34,10 @@ No picks, no predictions, no "locks". The bot reports market prices and does mat
 |---|---|---|
 | `/odds <team or matchup>` | Moneyline table with the best displayed price per outcome, including a supplied draw | 1 credit per uncached call |
 | `/line <team>` | Spread and total across top books | 2 credits per uncached call |
-| `/moves` | Biggest moneyline moves in the last hour, sharp-anchor view | free (public endpoint) |
+| `/moves` | Biggest pre-game moneyline moves in the last hour (FanDuel, or DraftKings where FanDuel has none) | free (public endpoint) |
 | `/parlaycheck <prices>` | Combined price of comma-separated American odds | free (pure math) |
 
-`/odds` and `/line` take an optional sport dropdown (NFL, NCAAF, NBA, WNBA, MLB, NHL, EPL, MMA); the default sport is configurable. Matchup queries like `chiefs vs bills` or `chiefs @ bills` work too.
+`/odds` and `/line` take an optional sport dropdown (NFL, NCAAF, NBA, NCAAB, WNBA, MLB, NHL, EPL, MMA); the default sport is configurable. A sport between seasons has no games to show, and the bot says so. Each table holds up to six books (DraftKings, FanDuel, BetMGM, Caesars, bet365 and BetRivers first when they price the game), and "Best" is the best price among the books shown. Matchup queries like `chiefs vs bills` or `chiefs @ bills` work too.
 
 `/parlaycheck -110, -110, -110` returns combined decimal 6.96, combined American +596, implied probability 14.4%, using exactly the same math as the [parlay calculator](https://parlay-api.com/tools/parlay-calculator) on the site, down to the rounding convention.
 
@@ -56,9 +64,11 @@ https://discord.com/api/oauth2/authorize?client_id=YOUR_APP_ID&permissions=18432
 
 ### 3. Run it
 
-With Python 3.9+:
+With Python 3.9+, from the cloned folder:
 
 ```bash
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 export DISCORD_TOKEN=your-discord-bot-token
 export PARLAY_BOT_OWNER_ID=your-numeric-discord-user-id
@@ -106,10 +116,10 @@ Different sports or markets use separate cache entries. Concurrent requests can 
 
 If `PARLAY_API_KEY` is not set, the bot falls back to ParlayAPI's free no-auth demo endpoints (`/v1/try/...`). Honest limits, honestly labeled in every embed:
 
-- 6 sports only (NFL, MLB, NBA, NHL, EPL, MMA)
+- 8 sports only (NFL, NCAAF, NBA, NCAAB, MLB, NHL, EPL, MMA)
 - moneylines only: `/line` explains that spreads and totals need a key
-- first 5 events per sport, a few major books
-- 60 requests per hour per IP, enforced server-side
+- first 5 events per sport
+- 60 requests per hour per IP, enforced server-side and shared by everyone on your network
 
 The owner restriction and private replies apply in demo mode too. `/moves` uses its public endpoint and can return empty data or an error; `/parlaycheck` is local arithmetic. Demo embeds label their limited scope and link the signup page.
 
@@ -118,13 +128,16 @@ The owner restriction and private replies apply in demo mode too. `/moves` uses 
 `oddscore.py` (standard library only, no dependencies) renders embeds in your own terminal. Odds, line and moves commands make API requests; only parlaycheck is fully offline. These local commands do not connect to Discord or need a Discord owner ID. Do not republish their feed output:
 
 ```bash
-python3 oddscore.py odds "lions" --sport americanfootball_nfl
+python3 oddscore.py odds --sport basketball_nba           # the next games
+python3 oddscore.py odds --sport americanfootball_nfl     # add a team name, e.g. "bills", to filter
 python3 oddscore.py line "lakers" --sport basketball_nba  # needs PARLAY_API_KEY
 python3 oddscore.py moves --sport americanfootball_nfl
 python3 oddscore.py parlaycheck "-110,-110,-110"
 ```
 
 ## Tests
+
+In the same virtual environment:
 
 ```bash
 pip install -r requirements.txt

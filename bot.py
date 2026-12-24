@@ -135,10 +135,8 @@ async def _reply_events(interaction: discord.Interaction, sport: str,
         return
     hits = oddscore.match_events(events, query)[:oddscore.MAX_EVENTS_SHOWN]
     if not hits:
-        msg = "No upcoming %s event matched %r." % (sport, query)
-        if not PARLAY_API_KEY:
-            msg += (" Keyless demo mode only sees the first 5 events per "
-                    "sport. Free key: %s" % oddscore.SIGNUP_URL)
+        msg = oddscore.no_match_message(
+            events, query, sport, bool(PARLAY_API_KEY), notice)
         await _private_reply(interaction,
             embed=to_embed(oddscore.build_error_embed(msg)))
         return
@@ -176,7 +174,7 @@ async def line(interaction: discord.Interaction, query: str,
                         oddscore.build_line_embed)
 
 
-@bot.tree.command(name="moves", description="Biggest moneyline moves (sharp-anchor view)")
+@bot.tree.command(name="moves", description="Biggest pre-game moneyline moves")
 @app_commands.describe(sport="Optional sport filter",
                        window_minutes="Lookback window in minutes (5 to 360)")
 @app_commands.choices(sport=SPORT_CHOICES)
@@ -245,7 +243,7 @@ def main():
     if not PARLAY_API_KEY:
         log.warning(
             "PARLAY_API_KEY is not set: running in keyless demo mode "
-            "(moneylines only, 6 sports, first 5 events). Get a free key "
+            "(moneylines only, 8 sports, first 5 events). Get a free key "
             "with 1,000 credits/month at %s", oddscore.SIGNUP_URL)
     bot.run(DISCORD_TOKEN)
 

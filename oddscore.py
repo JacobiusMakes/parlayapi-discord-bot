@@ -33,8 +33,8 @@ SITE_URL = "https://parlay-api.com"
 SIGNUP_URL = "https://parlay-api.com/signup"
 USER_AGENT = "parlayapi-discord-bot/" + __version__ + " (+https://github.com/JacobiusMakes/parlayapi-discord-bot)"
 
-# Sports the keyless /v1/try demo family supports. With an API key any
-# of the 90+ sport keys works; see https://parlay-api.com/docs
+# Sports the keyless /v1/try demo family supports. With an API key the
+# odds call accepts more sport keys; see https://parlay-api.com/docs
 TRY_DEMO_SPORTS = (
     "americanfootball_nfl",
     "baseball_mlb",
@@ -42,14 +42,16 @@ TRY_DEMO_SPORTS = (
     "icehockey_nhl",
     "mma_mixed_martial_arts",
     "soccer_epl",
+    "americanfootball_ncaaf",
+    "basketball_ncaab",
 )
 
-# Sport choices offered in the slash-command dropdowns. Any valid
-# sport key also works via the free-text sport argument in keyed mode.
+# Sport choices offered in the slash-command dropdowns.
 SPORT_CHOICES = (
     ("NFL", "americanfootball_nfl"),
     ("College Football", "americanfootball_ncaaf"),
     ("NBA", "basketball_nba"),
+    ("College Basketball", "basketball_ncaab"),
     ("WNBA", "basketball_wnba"),
     ("MLB", "baseball_mlb"),
     ("NHL", "icehockey_nhl"),
@@ -60,6 +62,8 @@ SPORT_CHOICES = (
 MAX_PARLAY_LEGS = 20
 MAX_BOOKS_SHOWN = 6
 MAX_EVENTS_SHOWN = 3
+# Shown first when they price the game; other books follow in feed order.
+PREFERRED_BOOKS = ("draftkings", "fanduel", "betmgm", "caesars", "bet365", "betrivers")
 
 # Server-side /v1/try shared cache is 60s; never cache below that so a
 # busy Discord server cannot hammer the API (or burn owner credits).
@@ -265,6 +269,38 @@ def _cache_put(key, value, ttl: float):
     _cache[key] = (time.time() + max(ttl, MIN_CACHE_SECONDS), value)
 
 
+def error_message(status: int, body) -> str:
+    """Plain words for a refused request.
+
+    Keyed errors arrive as {"detail": {"error", "message", ...}}; the
+    keyless demo and some others put those fields at the top level.
+    """
+    body = body if isinstance(body, dict) else {}
+    info = body["detail"] if isinstance(body.get("detail"), dict) else body
+    code = info.get("error")
+    detail = info.get("message") or info.get("detail") or code or ""
+    if not isinstance(detail, str):
+        detail = ""
+    if code == "demo_rate_limit":
+        return ("The keyless demo is used up: 60 requests an hour per IP address. "
+                "Try again within an hour, or use a free key (1,000 credits a "
+                "month, no card): " + SIGNUP_URL)
+    if code == "OUT_OF_USAGE_CREDITS":
+        reset = str(info.get("credits_reset_at") or "")[:10]
+        return ("This month's credits are used up, so trying again will not help. "
+                + ("They reset on %s (UTC). " % reset if reset else "")
+                + "Plans: %s/pricing" % SITE_URL)
+    if status == 401:
+        return ("The API rejected the key (401). Check PARLAY_API_KEY. "
+                "Free keys: " + SIGNUP_URL)
+    if status in (402, 403):
+        return ("This request is not available on the key's current plan (%d). %s "
+                "Plans: %s/pricing" % (status, detail, SITE_URL))
+    if status == 429:
+        return "Too many requests (429). Wait a moment and try again. %s" % detail
+    return "API returned HTTP %d. %s" % (status, detail)
+
+
 def api_get(path: str, params: Optional[dict] = None,
             api_key: Optional[str] = None, timeout: float = 15.0):
     url = BASE_URL.rstrip("/") + path
@@ -280,22 +316,11 @@ def api_get(path: str, params: Optional[dict] = None,
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.load(resp)
     except urllib.error.HTTPError as e:
-        detail = ""
         try:
             body = json.loads(e.read().decode("utf-8", "replace"))
-            detail = body.get("message") or body.get("detail") or body.get("error") or ""
         except Exception:
-            pass
-        if e.code == 401:
-            raise ApiError("The API rejected the key (401). Check PARLAY_API_KEY. "
-                           "Free keys: " + SIGNUP_URL)
-        if e.code in (402, 403):
-            raise ApiError("This request is not available on the key's current plan (%d). %s "
-                           "Plans: %s/pricing" % (e.code, detail, SITE_URL))
-        if e.code == 429:
-            raise ApiError("Rate limited by the API (429). The bot caches for 60s; "
-                           "try again in a minute. %s" % detail)
-        raise ApiError("API returned HTTP %d. %s" % (e.code, detail))
+            body = None
+        raise ApiError(error_message(e.code, body))
     except urllib.error.URLError as e:
         raise ApiError("Could not reach %s (%s)." % (BASE_URL, getattr(e, "reason", e)))
 
@@ -338,7 +363,9 @@ def fetch_odds(sport_key: str, markets: str, api_key: Optional[str],
         payload = api_get("/v1/try/%s/odds" % sport_key)
         # /v1/try envelope: events nested under an "events" key.
         events = payload.get("events", []) if isinstance(payload, dict) else []
-        notice = "Keyless demo data: first 5 events, moneyline only, a few major books."
+        notice = "Keyless demo data: first 5 events, moneyline only."
+        if not events and isinstance(payload, dict) and payload.get("try_sport"):
+            notice = "A sport with games now: %s." % payload["try_sport"]
         result = (events or [], notice)
 
     _cache_put(cache_key, result, cache_seconds)
@@ -400,6 +427,25 @@ def match_events(events, query: str):
     return out
 
 
+def no_match_message(events, query: str, sport_key: str, keyed: bool,
+                     notice: Optional[str] = None) -> str:
+    """Say why nothing is shown: no games at all, or no such team."""
+    if not events:
+        msg = ("No %s game has a price listed right now (a break or the "
+               "off-season). Try another sport." % sport_key)
+        if notice and not keyed:
+            msg += " " + notice
+        return msg
+    msg = "No upcoming %s event matched %r." % (sport_key, query)
+    listed = ["%s @ %s" % (ev.get("away_team", "?"), ev.get("home_team", "?"))
+              for ev in events[:5]]
+    msg += " Listed now include: %s." % "; ".join(listed)
+    if not keyed:
+        msg += (" The keyless demo only sees the first 5 events per sport. "
+                "Free key: " + SIGNUP_URL)
+    return msg
+
+
 # ---------------------------------------------------------------------------
 # Embed payloads. Plain dicts: {"title", "url", "description", "footer"}.
 # bot.py converts them to discord.Embed; the dry-run CLI prints them.
@@ -450,12 +496,18 @@ def _moneyline_quotes(market, away, home):
     return quotes
 
 
+def _ordered_books(event):
+    rank = {key: i for i, key in enumerate(PREFERRED_BOOKS)}
+    return sorted(event.get("bookmakers", []),
+                  key=lambda book: rank.get(book.get("key"), len(rank)))
+
+
 def build_odds_embed(event, demo_notice: Optional[str] = None,
                      max_books: int = MAX_BOOKS_SHOWN) -> dict:
     """Moneyline snapshot across top books for one event."""
     home = event.get("home_team", "?")
     away = event.get("away_team", "?")
-    books = event.get("bookmakers", [])[:max_books]
+    books = _ordered_books(event)[:max_books]
 
     rows = []
     for book in books:
@@ -498,7 +550,7 @@ def build_line_embed(event, demo_notice: Optional[str] = None,
     """Spread and total snapshot across top books for one event."""
     home = event.get("home_team", "?")
     away = event.get("away_team", "?")
-    books = event.get("bookmakers", [])[:max_books]
+    books = _ordered_books(event)[:max_books]
 
     rows = []
     for bm in books:
@@ -535,8 +587,8 @@ def build_line_embed(event, demo_notice: Optional[str] = None,
 
 def build_moves_embed(movers, sport_key: Optional[str] = None,
                       window_minutes: int = 60) -> dict:
-    """Top moneyline movers (sharp-anchor view, implied-probability
-    ranked) from /v1/meta/movers."""
+    """Top pre-game moneyline movers, ranked by implied probability,
+    from /v1/meta/movers (FanDuel, or DraftKings where FanDuel has none)."""
     title = "Top line moves, last %d min" % window_minutes
     if sport_key:
         title += " (%s)" % sport_key
@@ -557,7 +609,8 @@ def build_moves_embed(movers, sport_key: Optional[str] = None,
             )
             chunks.append(line)
         desc = "\n\n".join(chunks)
-        desc += "\n\nSharp-anchor view, ranked by implied-probability shift."
+        desc += ("\n\nPre-game moneylines at FanDuel, or DraftKings where FanDuel "
+                 "has none, ranked by implied-probability shift.")
     return {
         "title": title,
         "url": SITE_URL,
@@ -626,11 +679,13 @@ def _dry_run(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p_odds = sub.add_parser("odds", help="moneyline snapshot")
-    p_odds.add_argument("query", help="team or matchup, e.g. 'celtics' or 'celtics vs knicks'")
+    p_odds.add_argument("query", nargs="?", default="",
+                        help="team or matchup, e.g. 'celtics'; leave out for the next games")
     p_odds.add_argument("--sport", default="americanfootball_nfl")
 
     p_line = sub.add_parser("line", help="spread and total")
-    p_line.add_argument("query")
+    p_line.add_argument("query", nargs="?", default="",
+                        help="team or matchup; leave out for the next games")
     p_line.add_argument("--sport", default="americanfootball_nfl")
 
     p_moves = sub.add_parser("moves", help="top movers")
@@ -666,8 +721,8 @@ def _dry_run(argv=None) -> int:
             hits = match_events(events, args.query)[:MAX_EVENTS_SHOWN]
             if not hits:
                 print(render_embed_text(build_error_embed(
-                    "No upcoming %s event matched %r. The keyless demo only "
-                    "sees the first 5 events per sport." % (args.sport, args.query))))
+                    no_match_message(events, args.query, args.sport,
+                                     bool(api_key), notice))))
                 return 1
             builder = build_odds_embed if args.cmd == "odds" else build_line_embed
             for ev in hits:

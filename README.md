@@ -119,7 +119,7 @@ The owner restriction and private replies apply in demo mode too. `/moves` uses 
 
 ```bash
 python3 oddscore.py odds "lions" --sport americanfootball_nfl
-python3 oddscore.py line "yankees" --sport baseball_mlb
+python3 oddscore.py line "lakers" --sport basketball_nba
 python3 oddscore.py moves --sport americanfootball_nfl
 python3 oddscore.py parlaycheck "-110,-110,-110"
 ```

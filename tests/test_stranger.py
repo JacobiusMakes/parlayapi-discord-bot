@@ -12,7 +12,7 @@ class RefusalWordsTests(unittest.TestCase):
         msg = oc.error_message(403, {"detail": {
             "error": "OUT_OF_USAGE_CREDITS", "message": "Monthly credit limit reached.",
             "credits_reset_at": "2027-01-01T00:00:00Z"}})
-        self.assertIn("used up", msg)
+        self.assertIn("Not enough credits", msg)
         self.assertIn("2027-01-01", msg)
         self.assertNotIn("{", msg)
 
@@ -24,7 +24,8 @@ class RefusalWordsTests(unittest.TestCase):
     def test_nested_message_is_not_printed_as_a_dict(self):
         msg = oc.error_message(429, {"detail": {
             "error": "EXCEEDED_FREQ_LIMIT", "message": "Slow down."}})
-        self.assertTrue(msg.endswith("Slow down."))
+        self.assertIn("429", msg)
+        self.assertNotIn("Slow down.", msg)
         self.assertNotIn("{", msg)
 
 

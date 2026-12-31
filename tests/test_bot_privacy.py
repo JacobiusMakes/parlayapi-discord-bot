@@ -151,6 +151,21 @@ class PrivateCommandTests(unittest.IsolatedAsyncioTestCase):
             await app.odds.callback(it, "missing")
         self.assert_private(it)
 
+    async def test_demo_line_budget_only_reaches_owner(self):
+        with patch.object(app, "PARLAY_API_KEY", None):
+            for user in (OWNER, OWNER + 1):
+                it = interaction(user)
+                await app.line.callback(it, "fixture", app.SPORT_CHOICES[0])
+                self.assert_private(it)
+                if user == OWNER:
+                    message = it.followup.send.call_args.kwargs["embed"].description
+                    self.assertIn("600 credits", message)
+                    self.assertIn("1,200 credits", message)
+                    self.assertEqual(message.count("utm_campaign=discord_line_trial"), 2)
+                else:
+                    it.followup.send.assert_not_awaited()
+                    self.assertNotIn("utm_campaign", str(it.response.send_message.call_args))
+
     async def test_odds_api_errors_are_private(self):
         for command in (app.odds, app.line):
             with self.subTest(command=command.name):

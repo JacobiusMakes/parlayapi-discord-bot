@@ -17,6 +17,7 @@ negative infinity), so the bot and the site never disagree on a price.
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import json
 import math
 import os
@@ -278,27 +279,31 @@ def error_message(status: int, body) -> str:
     body = body if isinstance(body, dict) else {}
     info = body["detail"] if isinstance(body.get("detail"), dict) else body
     code = info.get("error")
-    detail = info.get("message") or info.get("detail") or code or ""
-    if not isinstance(detail, str):
-        detail = ""
-    if code == "demo_rate_limit":
+    if (status == 402 or code in ("BILLING_PAST_DUE_SOFT_CAP", "BILLING_PAST_DUE_SUSPENDED")
+            or info.get("payment_failed") is True or body.get("payment_failed") is True):
+        return "Check billing for your existing account before retrying: " + SITE_URL + "/upgrade"
+    if status == 429 and code == "demo_rate_limit":
         return ("The keyless demo is used up: 60 requests an hour per IP address. "
                 "Try again within an hour, or use a free key (1,000 credits a "
                 "month, no card): " + SIGNUP_URL)
-    if code == "OUT_OF_USAGE_CREDITS":
-        reset = str(info.get("credits_reset_at") or "")[:10]
-        return ("This month's credits are used up, so trying again will not help. "
-                + ("They reset on %s (UTC). " % reset if reset else "")
-                + "Plans: %s/pricing" % SITE_URL)
+    if status == 403 and code in ("OUT_OF_USAGE_CREDITS", "CREDIT_LIMIT_REACHED"):
+        reset = ""
+        try:
+            day = datetime.strptime(info.get("credits_reset_at"), "%Y-%m-%dT00:00:00Z").date()
+            reset = f" Reset: {day} at 00:00 UTC."
+        except (ValueError, TypeError):
+            pass
+        return ("Not enough credits for this request. Uncached /line costs 2 credits. "
+                "If you have 1 left, /odds can check the moneyline only."
+                + reset + " Check your plan: " + SITE_URL + "/upgrade")
     if status == 401:
         return ("The API rejected the key (401). Check PARLAY_API_KEY. "
                 "Free keys: " + SIGNUP_URL)
-    if status in (402, 403):
-        return ("This request is not available on the key's current plan (%d). %s "
-                "Plans: %s/pricing" % (status, detail, SITE_URL))
+    if status == 403:
+        return "Request refused (403). Check access for this account: " + SITE_URL + "/dashboard"
     if status == 429:
-        return "Too many requests (429). Wait a moment and try again. %s" % detail
-    return "API returned HTTP %d. %s" % (status, detail)
+        return "Too many requests (429). Wait before trying again."
+    return "API returned HTTP %d. Check the request and service status." % status
 
 
 def api_get(path: str, params: Optional[dict] = None,
@@ -320,9 +325,9 @@ def api_get(path: str, params: Optional[dict] = None,
             body = json.loads(e.read().decode("utf-8", "replace"))
         except Exception:
             body = None
-        raise ApiError(error_message(e.code, body))
-    except urllib.error.URLError as e:
-        raise ApiError("Could not reach %s (%s)." % (BASE_URL, getattr(e, "reason", e)))
+        raise ApiError(error_message(e.code, body)) from None
+    except (urllib.error.URLError, TimeoutError):
+        raise ApiError("Could not reach the odds service. Check your connection.") from None
 
 
 def fetch_odds(sport_key: str, markets: str, api_key: Optional[str],
@@ -356,10 +361,15 @@ def fetch_odds(sport_key: str, markets: str, api_key: Optional[str],
                 "(free at %s) for all 90+ sport keys."
                 % (", ".join(TRY_DEMO_SPORTS), SIGNUP_URL))
         if markets != "h2h":
+            tag = "utm_source=discord&utm_medium=bot&utm_campaign=discord_line_trial"
             raise ApiError(
-                "Keyless demo mode serves moneylines only. Set "
-                "PARLAY_API_KEY (free at %s) for spreads and totals."
-                % SIGNUP_URL)
+                "Use /odds for a moneyline preview without a key. For spreads and totals, "
+                "set PARLAY_API_KEY privately and restart the bot.\n"
+                "Each uncached /line costs 2 credits. Over 30 days with no other calls:\n"
+                f"10 per day = 600 credits. [Free (1,000)]({SIGNUP_URL}?{tag}&utm_content=free)\n"
+                f"20 per day = 1,200 credits. [Starter monthly (20,000)]("
+                f"{SIGNUP_URL}?tier=starter&billing_interval=month&{tag}&utm_content=starter)\n"
+                f"Already have a key? [Manage your plan]({SITE_URL}/upgrade)")
         payload = api_get("/v1/try/%s/odds" % sport_key)
         # /v1/try envelope: events nested under an "events" key.
         events = payload.get("events", []) if isinstance(payload, dict) else []
